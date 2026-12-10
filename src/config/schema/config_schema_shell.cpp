@@ -239,6 +239,10 @@ namespace noctalia::config::schema {
               &ShellConfig::ScreenshotConfig::notificationPreview, "notification_preview",
               kScreenshotNotificationPreviews
           ),
+          enumArrayField(
+              &ShellConfig::ScreenshotConfig::notificationActions, "notification_actions",
+              kScreenshotNotificationActions, std::optional<ScreenshotNotificationAction>{}
+          ),
           field(&ShellConfig::ScreenshotConfig::freezeScreen, "freeze_screen"),
           field(&ShellConfig::ScreenshotConfig::confirmRegion, "confirm_region"),
           field(&ShellConfig::ScreenshotConfig::rememberLastRegion, "remember_last_region"),

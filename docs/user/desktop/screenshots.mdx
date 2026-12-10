@@ -54,16 +54,18 @@ pipe_command       = ""     # e.g. "swappy -f -"
 
 ## Saved notification
 
-A saved capture shows a notification with a preview of the image. Clicking it opens the file; its buttons open the file, show it in the file manager, open it in the annotation editor, or move it to the trash. Trashing does not work for folders on system mounts such as `/tmp`. Captures that are only copied or piped show no notification.
+A saved capture shows a notification with a preview of the image. Clicking it opens the file; by default its buttons open the file, show it in the file manager, open it in the annotation editor, or move it to the trash. Trashing does not work for folders on system mounts such as `/tmp`. Captures that are only copied or piped show no notification.
 
 ```toml
 [shell.screenshot]
 notification_preview = "large"
+notification_actions = ["open", "reveal", "annotate", "delete"]
 ```
 
-| Key                    | Default   | Description                                                                                                                           |
-| ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `notification_preview` | `"large"` | How the notification shows the capture: `large` (image under the text), `icon` (thumbnail in place of the screenshot icon) or `none`. |
+| Key                    | Default                                    | Description                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `notification_preview` | `"large"`                                  | How the notification shows the capture: `large` (image under the text), `icon` (thumbnail in place of the screenshot icon) or `none`.                                                                                                                                                                                                                              |
+| `notification_actions` | `["open", "reveal", "annotate", "delete"]` | Buttons, drawn in the order listed. Entries: `open`, `reveal` (show in the file manager), `annotate`, `delete` (move to the trash) and `copy` (put the image on the clipboard as PNG, useful with `copy_to_clipboard = false`). An empty list shows no buttons; clicking the notification still opens the file. Unknown entries are skipped with a config warning. |
 
 ## Region selection
 

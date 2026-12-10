@@ -1143,6 +1143,40 @@ constexpr EnumOption<ScreenshotNotificationPreview> kScreenshotNotificationPrevi
     {ScreenshotNotificationPreview::None, "none", "settings.options.screenshot.notification-preview.none"},
 };
 
+// Buttons of the saved-screenshot notification, drawn in the configured order.
+enum class ScreenshotNotificationAction : std::uint8_t {
+  Open = 0,
+  Reveal = 1,
+  Annotate = 2,
+  Delete = 3,
+  Copy = 4,
+};
+
+constexpr EnumOption<ScreenshotNotificationAction> kScreenshotNotificationActions[] = {
+    {ScreenshotNotificationAction::Open, "open", "notifications.actions.open"},
+    {ScreenshotNotificationAction::Reveal, "reveal", "notifications.actions.show-in-folder"},
+    {ScreenshotNotificationAction::Annotate, "annotate", "notifications.actions.annotate"},
+    {ScreenshotNotificationAction::Delete, "delete", "notifications.actions.delete"},
+    {ScreenshotNotificationAction::Copy, "copy", "notifications.actions.copy"},
+};
+
+// Glyph of each button; the notification also uses it as the action key.
+constexpr std::string_view screenshotNotificationActionGlyph(ScreenshotNotificationAction action) {
+  switch (action) {
+  case ScreenshotNotificationAction::Open:
+    return "photo";
+  case ScreenshotNotificationAction::Reveal:
+    return "folder-open";
+  case ScreenshotNotificationAction::Annotate:
+    return "pencil";
+  case ScreenshotNotificationAction::Delete:
+    return "trash";
+  case ScreenshotNotificationAction::Copy:
+    return "copy";
+  }
+  return {};
+}
+
 struct ShellConfig {
   struct AnimationConfig {
     bool enabled = true;
@@ -1297,6 +1331,10 @@ struct ShellConfig {
     bool copyToClipboard = true;
     bool deleteClearsClipboard = true;
     ScreenshotNotificationPreview notificationPreview = ScreenshotNotificationPreview::Large;
+    std::vector<ScreenshotNotificationAction> notificationActions = {
+        ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Reveal,
+        ScreenshotNotificationAction::Annotate, ScreenshotNotificationAction::Delete
+    };
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;

@@ -575,6 +575,9 @@ location = "https://example.invalid/bad"
     c.shell.screenshot.format = ScreenshotFormat::Webp;
     c.shell.screenshot.quality = 75;
     c.shell.screenshot.notificationPreview = ScreenshotNotificationPreview::Icon;
+    c.shell.screenshot.notificationActions = {
+        ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Copy, ScreenshotNotificationAction::Annotate
+    };
     c.shell.session.actions = {
         SessionPanelActionConfig{
             "lock",
@@ -794,6 +797,13 @@ location = "https://example.invalid/bad"
       Diagnostics d;
       const auto shot = parseScreenshot("", d);
       TEST_CHECK(shot.notificationPreview == ScreenshotNotificationPreview::Large);
+      TEST_CHECK(
+          shot.notificationActions
+          == std::vector{
+              ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Reveal,
+              ScreenshotNotificationAction::Annotate, ScreenshotNotificationAction::Delete
+          }
+      );
       TEST_CHECK(d.entries.empty());
     }
     for (const auto& [text, expected] : {
@@ -814,6 +824,43 @@ location = "https://example.invalid/bad"
         return entry.severity == Diagnostics::Severity::Warning
             && entry.path == "shell.screenshot.notification_preview";
       }));
+    }
+  }
+
+  void checkScreenshotNotificationActions() {
+    // The configured order is kept.
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot(R"(notification_actions = ["copy", "open", "delete"])", d);
+      TEST_CHECK(
+          shot.notificationActions
+          == std::vector{
+              ScreenshotNotificationAction::Copy, ScreenshotNotificationAction::Open,
+              ScreenshotNotificationAction::Delete
+          }
+      );
+      TEST_CHECK(d.entries.empty());
+    }
+    // An empty list means no buttons, not the defaults.
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot("notification_actions = []", d);
+      TEST_CHECK(shot.notificationActions.empty());
+      TEST_CHECK(d.entries.empty());
+    }
+    // Unknown entries are dropped, each with a warning.
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot(R"(notification_actions = ["open", "share", 3, "reveal"])", d);
+      TEST_CHECK(
+          shot.notificationActions
+          == std::vector{ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Reveal}
+      );
+      const auto warnings = std::ranges::count_if(d.entries, [](const Diagnostics::Entry& entry) {
+        return entry.severity == Diagnostics::Severity::Warning
+            && entry.path.starts_with("shell.screenshot.notification_actions[");
+      });
+      TEST_CHECK(warnings == 2);
     }
   }
 
@@ -1377,6 +1424,7 @@ widget_spacing = 8
   checkClamps();
   checkMonitorOverrideChangeSet();
   checkScreenshotNotificationOptions();
+  checkScreenshotNotificationActions();
   checkPluginAutoUpdateMode();
   checkAutoUpdateScopeSelection();
   checkDuplicatePluginSourceRejection();

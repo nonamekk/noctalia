@@ -51,7 +51,9 @@
 #include <format>
 #include <fstream>
 #include <gio/gio.h>
+#include <iterator>
 #include <nlohmann/json.hpp>
+#include <ranges>
 #include <sstream>
 #include <sys/wait.h>
 #include <thread>
@@ -239,6 +241,30 @@ namespace {
         .image = ScreencopyImage{.width = loaded->width, .height = loaded->height, .rgba = std::move(loaded->rgba)},
         .cursorStatus = capture::CursorToggleStatus::NotCaptured,
     };
+  }
+
+  // The saved file as PNG bytes for the clipboard: a PNG file as it is, other formats decoded and re-encoded.
+  [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
+  readScreenshotAsPng(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+      return std::unexpected("Failed to read screenshot");
+    }
+    std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    constexpr std::array<std::uint8_t, 8> kPngSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+    if (bytes.size() >= kPngSignature.size() && std::ranges::equal(kPngSignature, bytes | std::views::take(8))) {
+      return bytes;
+    }
+    auto loaded = loadImageFile(path.string());
+    if (!loaded) {
+      return std::unexpected(loaded.error());
+    }
+    std::string encodeError;
+    std::vector<std::uint8_t> png = encodePng(loaded->rgba.data(), loaded->width, loaded->height, &encodeError);
+    if (png.empty()) {
+      return std::unexpected(encodeError.empty() ? "Failed to encode screenshot" : encodeError);
+    }
+    return png;
   }
 
   [[nodiscard]] bool resampleRgbaImage(ScreencopyImage& image, int targetWidth, int targetHeight) {
@@ -2498,9 +2524,10 @@ void ScreenshotService::notifySaved(
     const std::filesystem::path& path, int width, int height,
     std::shared_ptr<const std::vector<std::uint8_t>> clipboardPng
 ) {
+  const auto& screenshotConfig = m_configService.config().shell.screenshot;
   std::optional<NotificationPreview> preview;
   std::string icon = "noctalia-glyph:screenshot";
-  switch (m_configService.config().shell.screenshot.notificationPreview) {
+  switch (screenshotConfig.notificationPreview) {
   case ScreenshotNotificationPreview::Large:
     if (width > 0 && height > 0) {
       preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
@@ -2513,20 +2540,32 @@ void ScreenshotService::notifySaved(
   case ScreenshotNotificationPreview::None:
     break;
   }
+
+  // Clicking the notification opens the file; the buttons follow notification_actions.
+  std::vector<std::string> actions = {"default", i18n::tr("notifications.actions.open")};
+  std::vector<ScreenshotNotificationAction> shown;
+  for (const auto action : screenshotConfig.notificationActions) {
+    const auto* const option =
+        std::ranges::find(kScreenshotNotificationActions, action, &EnumOption<ScreenshotNotificationAction>::value);
+    if (option == std::ranges::end(kScreenshotNotificationActions) || std::ranges::contains(shown, action)) {
+      continue;
+    }
+    shown.push_back(action);
+    actions.emplace_back(screenshotNotificationActionGlyph(action));
+    actions.push_back(i18n::tr(option->labelKey));
+  }
+
+  // Copy stores the bytes it put on the clipboard here, so a later Delete can forget them too.
+  auto clipboardBytes = std::make_shared<std::shared_ptr<const std::vector<std::uint8_t>>>(std::move(clipboardPng));
   m_notifications.addOrReplace(
       NotificationRequest{
           .appName = "Noctalia",
           .summary = "Screenshot saved",
           .body = path.filename().string(),
           .origin = NotificationOrigin::Internal,
-          .actions =
-              {"default", i18n::tr("notifications.actions.open"), "photo", i18n::tr("notifications.actions.open"),
-               "folder-open", i18n::tr("notifications.actions.show-in-folder"), "pencil",
-               i18n::tr("notifications.actions.annotate"), "trash", i18n::tr("notifications.actions.delete")},
+          .actions = std::move(actions),
           .actionHandler =
-              [this, path,
-               clipboardPng =
-                   std::move(clipboardPng)](const std::string& actionKey, const std::string& activationToken) {
+              [this, path, clipboardBytes](const std::string& actionKey, const std::string& activationToken) {
                 if (actionKey == "default" || actionKey == "photo") {
                   (void)net::openFile(path, activationToken);
                 } else if (actionKey == "folder-open") {
@@ -2534,7 +2573,9 @@ void ScreenshotService::notifySaved(
                 } else if (actionKey == "pencil") {
                   annotateSavedScreenshot(path);
                 } else if (actionKey == "trash") {
-                  deleteSavedScreenshot(path, clipboardPng);
+                  deleteSavedScreenshot(path, *clipboardBytes);
+                } else if (actionKey == "copy") {
+                  copySavedScreenshot(path, *clipboardBytes);
                 }
               },
           .icon = std::move(icon),
@@ -2558,6 +2599,28 @@ void ScreenshotService::annotateSavedScreenshot(const std::filesystem::path& pat
           beginImageFileAnnotation(*renderContext, path.string(), outputOptionsFromConfig(m_configService.config()));
       !started) {
     notifyError(started.error());
+  }
+}
+
+void ScreenshotService::copySavedScreenshot(
+    const std::filesystem::path& path, std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
+) {
+  if (m_clipboard == nullptr || !m_clipboard->isAvailable()) {
+    notifyError("Clipboard is not available");
+    return;
+  }
+  if (clipboardPng == nullptr) {
+    auto png = readScreenshotAsPng(path);
+    if (!png) {
+      kLog.warn("screenshot copy failed for {}: {}", path.string(), png.error());
+      notifyError(png.error());
+      return;
+    }
+    clipboardPng = std::make_shared<const std::vector<std::uint8_t>>(std::move(*png));
+  }
+  if (!m_clipboard->copyImagePng(*clipboardPng)) {
+    kLog.warn("screenshot clipboard copy failed");
+    notifyError("Failed to copy screenshot to clipboard");
   }
 }
 

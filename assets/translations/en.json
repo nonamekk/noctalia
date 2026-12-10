@@ -943,6 +943,7 @@
   "notifications": {
     "actions": {
       "annotate": "Annotate",
+      "copy": "Copy",
       "delete": "Delete",
       "fallback": "Action",
       "open": "Open",
@@ -3749,6 +3750,10 @@
         "screenshot-freeze-screen": {
           "description": "Capture the desktop before region selection so moving content stays still",
           "label": "Freeze Screen"
+        },
+        "screenshot-notification-actions": {
+          "description": "Buttons of the saved notification, in this order; clicking the notification still opens the file",
+          "label": "Notification Buttons"
         },
         "screenshot-notification-preview": {
           "description": "Show the capture in the saved notification as a large image under the text, as a thumbnail in place of the icon, or not at all",

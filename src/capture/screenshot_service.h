@@ -215,6 +215,10 @@ private:
       std::shared_ptr<const std::vector<std::uint8_t>> clipboardPng
   );
   void annotateSavedScreenshot(const std::filesystem::path& path);
+  // Reuses clipboardPng when the capture was copied already, else reads the file and stores the bytes in it.
+  void copySavedScreenshot(
+      const std::filesystem::path& path, std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
+  );
   void deleteSavedScreenshot(
       const std::filesystem::path& path, const std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
   );
