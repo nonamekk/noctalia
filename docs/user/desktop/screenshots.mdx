@@ -56,6 +56,15 @@ pipe_command       = ""     # e.g. "swappy -f -"
 
 A saved capture shows a notification with a preview of the image. Clicking it opens the file; its buttons open the file, show it in the file manager, open it in the annotation editor, or move it to the trash. Trashing does not work for folders on system mounts such as `/tmp`. Captures that are only copied or piped show no notification.
 
+```toml
+[shell.screenshot]
+notification_preview = "large"
+```
+
+| Key                    | Default   | Description                                                                                                                           |
+| ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `notification_preview` | `"large"` | How the notification shows the capture: `large` (image under the text), `icon` (thumbnail in place of the screenshot icon) or `none`. |
+
 ## Region selection
 
 | Key                      | Default  | Description                                                                                                             |

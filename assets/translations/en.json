@@ -1709,6 +1709,11 @@
           "png": "PNG",
           "webp": "WebP"
         },
+        "notification-preview": {
+          "icon": "Icon",
+          "large": "Large",
+          "none": "None"
+        },
         "region-modifier": {
           "alt": "Alt",
           "ctrl": "Ctrl",
@@ -3744,6 +3749,10 @@
         "screenshot-freeze-screen": {
           "description": "Capture the desktop before region selection so moving content stays still",
           "label": "Freeze Screen"
+        },
+        "screenshot-notification-preview": {
+          "description": "Show the capture in the saved notification as a large image under the text, as a thumbnail in place of the icon, or not at all",
+          "label": "Notification Preview"
         },
         "screenshot-output": {
           "description": "Actions applied after capture, or when you choose Done in the annotation editor."

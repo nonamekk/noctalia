@@ -2499,8 +2499,19 @@ void ScreenshotService::notifySaved(
     std::shared_ptr<const std::vector<std::uint8_t>> clipboardPng
 ) {
   std::optional<NotificationPreview> preview;
-  if (width > 0 && height > 0) {
-    preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
+  std::string icon = "noctalia-glyph:screenshot";
+  switch (m_configService.config().shell.screenshot.notificationPreview) {
+  case ScreenshotNotificationPreview::Large:
+    if (width > 0 && height > 0) {
+      preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
+    }
+    break;
+  case ScreenshotNotificationPreview::Icon:
+    // The toast decodes an absolute icon path asynchronously at icon size.
+    icon = path.string();
+    break;
+  case ScreenshotNotificationPreview::None:
+    break;
   }
   m_notifications.addOrReplace(
       NotificationRequest{
@@ -2526,7 +2537,7 @@ void ScreenshotService::notifySaved(
                   deleteSavedScreenshot(path, clipboardPng);
                 }
               },
-          .icon = std::string("noctalia-glyph:screenshot"),
+          .icon = std::move(icon),
           .actionIcons = true,
           .preview = std::move(preview),
       }

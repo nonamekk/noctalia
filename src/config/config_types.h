@@ -1130,6 +1130,19 @@ constexpr EnumOption<AppIconSource> kAppIconSources[] = {
     {AppIconSource::DESKTOP, "desktop", "settings.options.shell.app-icon-source.desktop"},
 };
 
+// How the saved-screenshot notification shows the capture: under the text, in the icon spot, or not at all.
+enum class ScreenshotNotificationPreview : std::uint8_t {
+  Large = 0,
+  Icon = 1,
+  None = 2,
+};
+
+constexpr EnumOption<ScreenshotNotificationPreview> kScreenshotNotificationPreviews[] = {
+    {ScreenshotNotificationPreview::Large, "large", "settings.options.screenshot.notification-preview.large"},
+    {ScreenshotNotificationPreview::Icon, "icon", "settings.options.screenshot.notification-preview.icon"},
+    {ScreenshotNotificationPreview::None, "none", "settings.options.screenshot.notification-preview.none"},
+};
+
 struct ShellConfig {
   struct AnimationConfig {
     bool enabled = true;
@@ -1283,6 +1296,7 @@ struct ShellConfig {
     bool saveToFile = true;
     bool copyToClipboard = true;
     bool deleteClearsClipboard = true;
+    ScreenshotNotificationPreview notificationPreview = ScreenshotNotificationPreview::Large;
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;

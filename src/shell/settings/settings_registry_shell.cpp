@@ -260,6 +260,14 @@ namespace settings::registry {
         "screenshot notification delete trash clipboard"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-output",
+        tr("settings.schema.shell.screenshot-notification-preview.label"),
+        tr("settings.schema.shell.screenshot-notification-preview.description"),
+        {"shell", "screenshot", "notification_preview"},
+        enumSelect(kScreenshotNotificationPreviews, cfg.shell.screenshot.notificationPreview),
+        "screenshot notification preview thumbnail image icon"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-output", tr("settings.schema.shell.screenshot-save-to-file.label"),
         tr("settings.schema.shell.screenshot-save-to-file.description"), {"shell", "screenshot", "save_to_file"},
         ToggleSetting{cfg.shell.screenshot.saveToFile}, "screenshot capture save file"

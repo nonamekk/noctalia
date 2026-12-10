@@ -574,6 +574,7 @@ location = "https://example.invalid/bad"
     c.shell.screenshot.showRegionDimensions = false;
     c.shell.screenshot.format = ScreenshotFormat::Webp;
     c.shell.screenshot.quality = 75;
+    c.shell.screenshot.notificationPreview = ScreenshotNotificationPreview::Icon;
     c.shell.session.actions = {
         SessionPanelActionConfig{
             "lock",
@@ -778,6 +779,42 @@ location = "https://example.invalid/bad"
     const toml::table root = toml::parse(config);
     readInto(root, plugins, pluginsSchema(), "plugins", diagnostics);
     return {std::move(plugins), std::move(diagnostics)};
+  }
+
+  ShellConfig::ScreenshotConfig parseScreenshot(std::string_view text, Diagnostics& diagnostics) {
+    auto table = toml::parse(std::string("[screenshot]\n") + std::string(text));
+    ShellConfig shell{};
+    readInto(table, shell, shellSchema(), "shell", diagnostics);
+    return shell.screenshot;
+  }
+
+  void checkScreenshotNotificationOptions() {
+    // Defaults keep the large preview.
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot("", d);
+      TEST_CHECK(shot.notificationPreview == ScreenshotNotificationPreview::Large);
+      TEST_CHECK(d.entries.empty());
+    }
+    for (const auto& [text, expected] : {
+             std::pair{R"(notification_preview = "large")", ScreenshotNotificationPreview::Large},
+             std::pair{R"(notification_preview = "icon")", ScreenshotNotificationPreview::Icon},
+             std::pair{R"(notification_preview = "none")", ScreenshotNotificationPreview::None},
+         }) {
+      Diagnostics d;
+      const auto shot = parseScreenshot(text, d);
+      TEST_CHECK(shot.notificationPreview == expected && d.entries.empty());
+    }
+    // An unknown value warns and keeps the default.
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot(R"(notification_preview = "huge")", d);
+      TEST_CHECK(shot.notificationPreview == ScreenshotNotificationPreview::Large);
+      TEST_CHECK(std::ranges::any_of(d.entries, [](const Diagnostics::Entry& entry) {
+        return entry.severity == Diagnostics::Severity::Warning
+            && entry.path == "shell.screenshot.notification_preview";
+      }));
+    }
   }
 
   void checkPluginAutoUpdateMode() {
@@ -1339,6 +1376,7 @@ widget_spacing = 8
   checkPanelFloatingLayerValidation();
   checkClamps();
   checkMonitorOverrideChangeSet();
+  checkScreenshotNotificationOptions();
   checkPluginAutoUpdateMode();
   checkAutoUpdateScopeSelection();
   checkDuplicatePluginSourceRejection();
