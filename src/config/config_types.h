@@ -1173,6 +1173,25 @@ constexpr EnumOption<ScreenshotNotificationButtonStyle> kScreenshotNotificationB
     {ScreenshotNotificationButtonStyle::Icon, "icon", "settings.options.screenshot.notification-button-style.icon"},
 };
 
+// The saved-screenshot entry's preview in the Control Center history; Follow uses notification_preview.
+enum class ScreenshotNotificationHistoryPreview : std::uint8_t {
+  Follow = 0,
+  Large = 1,
+  Icon = 2,
+  None = 3,
+};
+
+constexpr EnumOption<ScreenshotNotificationHistoryPreview> kScreenshotNotificationHistoryPreviews[] = {
+    {ScreenshotNotificationHistoryPreview::Follow, "follow",
+     "settings.options.screenshot.notification-history-preview.follow"},
+    {ScreenshotNotificationHistoryPreview::Large, "large",
+     "settings.options.screenshot.notification-history-preview.large"},
+    {ScreenshotNotificationHistoryPreview::Icon, "icon",
+     "settings.options.screenshot.notification-history-preview.icon"},
+    {ScreenshotNotificationHistoryPreview::None, "none",
+     "settings.options.screenshot.notification-history-preview.none"},
+};
+
 // Glyph of each button; the notification also uses it as the action key.
 constexpr std::string_view screenshotNotificationActionGlyph(ScreenshotNotificationAction action) {
   switch (action) {
@@ -1349,6 +1368,8 @@ struct ShellConfig {
         ScreenshotNotificationAction::Annotate, ScreenshotNotificationAction::Delete
     };
     ScreenshotNotificationButtonStyle notificationButtonStyle = ScreenshotNotificationButtonStyle::Auto;
+    bool notificationHistory = false;
+    ScreenshotNotificationHistoryPreview notificationHistoryPreview = ScreenshotNotificationHistoryPreview::Follow;
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;

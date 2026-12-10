@@ -285,6 +285,9 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
   if (request.origin != NotificationOrigin::Internal) {
     request.actionStyle = NotificationActionStyle::Text;
     request.preview.reset();
+    request.historyPreview.reset();
+    request.historyIcon.reset();
+    request.actionRestore.reset();
   }
   auto& category = request.category;
   auto& desktopEntry = request.desktopEntry;
@@ -370,6 +373,9 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
            || n.imageData != imageData
            || n.actionStyle != request.actionStyle
            || n.preview != request.preview
+           || n.historyPreview != request.historyPreview
+           || n.historyIcon != request.historyIcon
+           || n.actionRestore != request.actionRestore
            || n.category != category
            || n.desktopEntry != desktopEntry);
 
@@ -391,6 +397,9 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
       n.imageData = std::move(imageData);
       n.actionStyle = request.actionStyle;
       n.preview = std::move(request.preview);
+      n.historyPreview = std::move(request.historyPreview);
+      n.historyIcon = std::move(request.historyIcon);
+      n.actionRestore = std::move(request.actionRestore);
       n.category = std::move(category);
       n.desktopEntry = std::move(desktopEntry);
       n.receivedTime = now;
@@ -467,6 +476,9 @@ uint32_t NotificationManager::addOrReplace(NotificationRequest request) {
           .imageData = std::move(imageData),
           .actionStyle = request.actionStyle,
           .preview = std::move(request.preview),
+          .historyPreview = std::move(request.historyPreview),
+          .historyIcon = std::move(request.historyIcon),
+          .actionRestore = std::move(request.actionRestore),
           .category = std::move(category),
           .desktopEntry = std::move(desktopEntry),
           .receivedTime = now,
@@ -561,11 +573,36 @@ bool NotificationManager::invokeAction(uint32_t id, const std::string& actionKey
   return invokeAction(id, actionKey, {}, closeAfterInvoke);
 }
 
+bool NotificationManager::isRestorable(const Notification& notification) const {
+  return notification.origin == NotificationOrigin::Internal
+      && notification.actionRestore.has_value()
+      && m_internalActionRestorers.contains(notification.actionRestore->kind)
+      && notificationHasInvokableActions(notification);
+}
+
+bool NotificationManager::canInvokeFromHistory(uint32_t id) const {
+  const auto histIt = m_historyIndex.find(id);
+  if (histIt == m_historyIndex.end()) {
+    return false;
+  }
+  return hasPendingDBusClose(id) || isRestorable(m_history[histIt->second].notification);
+}
+
+void NotificationManager::setInternalActionRestorer(
+    const std::string& kind, InternalNotificationActionRestorer restorer
+) {
+  if (restorer) {
+    m_internalActionRestorers.insert_or_assign(kind, std::move(restorer));
+  } else {
+    m_internalActionRestorers.erase(kind);
+  }
+}
+
 const Notification* NotificationManager::findInvokable(uint32_t id) const {
   if (const auto it = m_idToIndex.find(id); it != m_idToIndex.end()) {
     return &m_notifications[it->second];
   }
-  if (const auto histIt = m_historyIndex.find(id); histIt != m_historyIndex.end() && hasPendingDBusClose(id)) {
+  if (const auto histIt = m_historyIndex.find(id); histIt != m_historyIndex.end() && canInvokeFromHistory(id)) {
     return &m_history[histIt->second].notification;
   }
   return nullptr;
@@ -576,7 +613,10 @@ void NotificationManager::dismissAfterInvoke(uint32_t id) {
     close(id, CloseReason::Dismissed);
   } else if (const auto histIt = m_historyIndex.find(id); histIt != m_historyIndex.end()) {
     emitPendingDBusClose(id, CloseReason::Dismissed);
-    m_history[histIt->second].notification.actions.clear();
+    // A restorable entry keeps its buttons: nothing waits on its close, and its actions stay valid.
+    if (!isRestorable(m_history[histIt->second].notification)) {
+      m_history[histIt->second].notification.actions.clear();
+    }
     m_history[histIt->second].active = false;
     ++m_changeSerial;
     schedulePersistHistory();
@@ -609,6 +649,12 @@ bool NotificationManager::invokeAction(
       // Copy: the handler may add notifications and rehash the map.
       const InternalNotificationActionHandler handler = it->second;
       handler(actionKey, activationToken);
+    } else if (isRestorable(*notification)) {
+      const InternalNotificationActionHandler handler =
+          m_internalActionRestorers.at(notification->actionRestore->kind)(id, *notification->actionRestore);
+      if (handler) {
+        handler(actionKey, activationToken);
+      }
     }
   } else if (m_actionInvokeCallback) {
     m_actionInvokeCallback(id, actionKey, activationToken, notification->sender);

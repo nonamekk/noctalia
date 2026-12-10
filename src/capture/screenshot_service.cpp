@@ -68,6 +68,8 @@ namespace {
   constexpr const char* kLastRegionKey = "last_region";
   constexpr const char* kAnnotateStateOwner = "annotate";
   constexpr const char* kBackdropStateKey = "backdrop";
+  constexpr std::string_view kSavedNotificationRestoreKind = "screenshot-saved";
+  constexpr std::string_view kScreenshotGlyphIcon = "noctalia-glyph:screenshot";
 
   std::optional<double> parseDouble(std::string_view text) {
     double value = 0.0;
@@ -850,9 +852,21 @@ ScreenshotService::ScreenshotService(
     NotificationManager& notifications, ClipboardService* clipboard
 )
     : m_wayland(wayland), m_platform(platform), m_notifications(notifications), m_configService(configService),
-      m_clipboard(clipboard), m_capture(wayland), m_toplevelCapture(wayland) {}
+      m_clipboard(clipboard), m_capture(wayland), m_toplevelCapture(wayland) {
+  // History entries of saved screenshots get working buttons back once their live handler is gone.
+  m_notifications.setInternalActionRestorer(
+      std::string(kSavedNotificationRestoreKind), [this](uint32_t id, const NotificationActionRestore& restore) {
+        return savedScreenshotActionHandler(
+            restore.target, std::make_shared<std::uint32_t>(id),
+            std::make_shared<std::shared_ptr<const std::vector<std::uint8_t>>>(), true
+        );
+      }
+  );
+}
 
-ScreenshotService::~ScreenshotService() = default;
+ScreenshotService::~ScreenshotService() {
+  m_notifications.setInternalActionRestorer(std::string(kSavedNotificationRestoreKind), nullptr);
+}
 
 void ScreenshotService::rememberRegion(const LogicalRect& region) {
   if (region.width < 2 || region.height < 2) {
@@ -2525,21 +2539,44 @@ void ScreenshotService::notifySaved(
     std::shared_ptr<const std::vector<std::uint8_t>> clipboardPng
 ) {
   const auto& screenshotConfig = m_configService.config().shell.screenshot;
-  std::optional<NotificationPreview> preview;
-  std::string icon = "noctalia-glyph:screenshot";
-  switch (screenshotConfig.notificationPreview) {
-  case ScreenshotNotificationPreview::Large:
-    if (width > 0 && height > 0) {
-      preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
+  // Large puts the image under the text; Icon puts it in the icon spot, which decodes an absolute path
+  // asynchronously at icon size; None keeps the glyph.
+  const auto previewFor = [&](ScreenshotNotificationPreview mode, std::optional<NotificationPreview>& preview,
+                              std::string& icon) {
+    icon = std::string(kScreenshotGlyphIcon);
+    switch (mode) {
+    case ScreenshotNotificationPreview::Large:
+      if (width > 0 && height > 0) {
+        preview = NotificationPreview{.path = path.string(), .width = width, .height = height};
+      }
+      break;
+    case ScreenshotNotificationPreview::Icon:
+      icon = path.string();
+      break;
+    case ScreenshotNotificationPreview::None:
+      break;
     }
+  };
+  std::optional<NotificationPreview> preview;
+  std::string icon;
+  previewFor(screenshotConfig.notificationPreview, preview, icon);
+  ScreenshotNotificationPreview historyMode = screenshotConfig.notificationPreview;
+  switch (screenshotConfig.notificationHistoryPreview) {
+  case ScreenshotNotificationHistoryPreview::Follow:
     break;
-  case ScreenshotNotificationPreview::Icon:
-    // The toast decodes an absolute icon path asynchronously at icon size.
-    icon = path.string();
+  case ScreenshotNotificationHistoryPreview::Large:
+    historyMode = ScreenshotNotificationPreview::Large;
     break;
-  case ScreenshotNotificationPreview::None:
+  case ScreenshotNotificationHistoryPreview::Icon:
+    historyMode = ScreenshotNotificationPreview::Icon;
+    break;
+  case ScreenshotNotificationHistoryPreview::None:
+    historyMode = ScreenshotNotificationPreview::None;
     break;
   }
+  std::optional<NotificationPreview> historyPreview;
+  std::string historyIcon;
+  previewFor(historyMode, historyPreview, historyIcon);
 
   // Clicking the notification opens the file; the buttons follow notification_actions.
   std::vector<std::string> actions = {"default", i18n::tr("notifications.actions.open")};
@@ -2567,34 +2604,74 @@ void ScreenshotService::notifySaved(
     break;
   }
 
-  // Copy stores the bytes it put on the clipboard here, so a later Delete can forget them too.
-  auto clipboardBytes = std::make_shared<std::shared_ptr<const std::vector<std::uint8_t>>>(std::move(clipboardPng));
-  m_notifications.addOrReplace(
+  // The id is known once the notification is added; Delete needs it to drop the history entry.
+  auto notificationId = std::make_shared<std::uint32_t>(0);
+  *notificationId = m_notifications.addOrReplace(
       NotificationRequest{
           .appName = "Noctalia",
           .summary = "Screenshot saved",
           .body = path.filename().string(),
           .origin = NotificationOrigin::Internal,
+          .persistInHistory = screenshotConfig.notificationHistory,
           .actions = std::move(actions),
-          .actionHandler =
-              [this, path, clipboardBytes](const std::string& actionKey, const std::string& activationToken) {
-                if (actionKey == "default" || actionKey == "photo") {
-                  (void)net::openFile(path, activationToken);
-                } else if (actionKey == "folder-open") {
-                  (void)net::revealFile(path, activationToken);
-                } else if (actionKey == "pencil") {
-                  annotateSavedScreenshot(path);
-                } else if (actionKey == "trash") {
-                  deleteSavedScreenshot(path, *clipboardBytes);
-                } else if (actionKey == "copy") {
-                  copySavedScreenshot(path, *clipboardBytes);
-                }
-              },
+          .actionHandler = savedScreenshotActionHandler(
+              path, notificationId,
+              std::make_shared<std::shared_ptr<const std::vector<std::uint8_t>>>(std::move(clipboardPng)), false
+          ),
           .icon = std::move(icon),
           .actionStyle = actionStyle,
           .preview = std::move(preview),
+          .historyPreview = std::move(historyPreview),
+          .historyIcon = std::move(historyIcon),
+          .actionRestore =
+              NotificationActionRestore{.kind = std::string(kSavedNotificationRestoreKind), .target = path.string()},
       }
   );
+}
+
+InternalNotificationActionHandler ScreenshotService::savedScreenshotActionHandler(
+    std::filesystem::path path, std::shared_ptr<std::uint32_t> notificationId,
+    std::shared_ptr<std::shared_ptr<const std::vector<std::uint8_t>>> clipboardBytes, bool restored
+) {
+  return [this, path = std::move(path), notificationId = std::move(notificationId),
+          clipboardBytes = std::move(clipboardBytes),
+          restored](const std::string& actionKey, const std::string& activationToken) {
+    std::error_code ec;
+    const bool exists = std::filesystem::exists(path, ec);
+    if (actionKey == "trash") {
+      if (!exists) {
+        notifyError("Screenshot no longer exists: " + path.string());
+      } else {
+        // A restored handler never saw the clipboard bytes; a PNG file holds the same ones.
+        if (restored && *clipboardBytes == nullptr && m_configService.config().shell.screenshot.deleteClearsClipboard) {
+          if (auto png = readScreenshotAsPng(path)) {
+            *clipboardBytes = std::make_shared<const std::vector<std::uint8_t>>(std::move(*png));
+          }
+        }
+        if (!deleteSavedScreenshot(path, *clipboardBytes)) {
+          return;
+        }
+      }
+      // The entry points at a file that is gone. Drop it after the action, which may still close the toast into
+      // history.
+      DeferredCall::callLater([this, id = *notificationId] { m_notifications.removeHistoryEntry(id); });
+      return;
+    }
+    // Copy can still offer the bytes it already holds.
+    if (!exists && !(actionKey == "copy" && *clipboardBytes != nullptr)) {
+      notifyError("Screenshot no longer exists: " + path.string());
+      return;
+    }
+    if (actionKey == "default" || actionKey == "photo") {
+      (void)net::openFile(path, activationToken);
+    } else if (actionKey == "folder-open") {
+      (void)net::revealFile(path, activationToken);
+    } else if (actionKey == "pencil") {
+      annotateSavedScreenshot(path);
+    } else if (actionKey == "copy") {
+      copySavedScreenshot(path, *clipboardBytes);
+    }
+  };
 }
 
 void ScreenshotService::annotateSavedScreenshot(const std::filesystem::path& path) {
@@ -2636,7 +2713,7 @@ void ScreenshotService::copySavedScreenshot(
   }
 }
 
-void ScreenshotService::deleteSavedScreenshot(
+bool ScreenshotService::deleteSavedScreenshot(
     const std::filesystem::path& path, const std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
 ) {
   GFile* file = g_file_new_for_path(path.c_str());
@@ -2650,13 +2727,14 @@ void ScreenshotService::deleteSavedScreenshot(
     }
     kLog.warn("screenshot trash failed for {}: {}", path.string(), message);
     notifyError(message);
-    return;
+    return false;
   }
   if (clipboardPng != nullptr
       && m_clipboard != nullptr
       && m_configService.config().shell.screenshot.deleteClearsClipboard) {
     (void)m_clipboard->forgetData(*clipboardPng);
   }
+  return true;
 }
 
 void ScreenshotService::notifyError(const std::string& message) {

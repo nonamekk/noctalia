@@ -15,6 +15,7 @@
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/control_center/control_center_panel.h"
 #include "shell/notification/notification_action_buttons.h"
+#include "shell/notification/notification_preview_size.h"
 #include "shell/panel/panel_button_style.h"
 #include "shell/panel/panel_manager.h"
 #include "time/time_format.h"
@@ -113,11 +114,37 @@ namespace {
 
   std::string normalizeLocalIconPath(std::string_view iconValue) { return uri::normalizeFileUrl(iconValue); }
 
-  std::string resolveHistoryIconPath(const Notification& n, IconResolver& resolver, int targetSize) {
-    if (!n.icon.has_value() || n.icon->empty()) {
+  constexpr std::string_view kNoctaliaGlyphIconPrefix = "noctalia-glyph:";
+
+  // The history card's icon: historyIcon when the notification sets one, else its icon.
+  const std::optional<std::string>& historyIconValue(const Notification& n) {
+    return n.historyIcon.has_value() ? n.historyIcon : n.icon;
+  }
+
+  std::string_view historyIconGlyph(const Notification& n) {
+    const auto& icon = historyIconValue(n);
+    if (!icon.has_value() || !icon->starts_with(kNoctaliaGlyphIconPrefix)) {
       return {};
     }
-    const std::string& iconValue = *n.icon;
+    return std::string_view(*icon).substr(kNoctaliaGlyphIconPrefix.size());
+  }
+
+  // The history card's large image, while its file is still there: a gone file leaves no empty space, and no
+  // failing image load that rebuilds the card under the pointer.
+  const NotificationPreview* shownHistoryPreview(const Notification& n) {
+    if (!n.historyPreview.has_value()) {
+      return nullptr;
+    }
+    std::error_code ec;
+    return std::filesystem::exists(n.historyPreview->path, ec) ? &*n.historyPreview : nullptr;
+  }
+
+  std::string resolveHistoryIconPath(const Notification& n, IconResolver& resolver, int targetSize) {
+    const auto& icon = historyIconValue(n);
+    if (!icon.has_value() || icon->empty() || icon->starts_with(kNoctaliaGlyphIconPrefix)) {
+      return {};
+    }
+    const std::string& iconValue = *icon;
     if (uri::isRemoteUrl(iconValue)) {
       const auto cached = remoteNotificationIconCachePath(iconValue);
       std::error_code ec;
@@ -312,16 +339,22 @@ namespace {
     const float actionsRowHeight = showHistoryActions
         ? measureHistoryActionsRowHeight(renderer, entry.notification, metrics.cardTextWidth, scale)
         : 0.0F;
+    const NotificationPreview* const preview = shownHistoryPreview(entry.notification);
+    const float previewHeight =
+        preview != nullptr ? notificationPreviewSize(*preview, metrics.cardTextWidth, scale).second : 0.0F;
 
     int visibleSegments = 2;
     if (!metrics.bodyText.empty()) {
+      ++visibleSegments;
+    }
+    if (previewHeight > 0.5F) {
       ++visibleSegments;
     }
     if (actionsRowHeight > 0.5F) {
       ++visibleSegments;
     }
     const float gaps = Style::spaceSm * scale * static_cast<float>(std::max(0, visibleSegments - 1));
-    metrics.height = paddingY + headerHeight + summaryHeight + bodyHeight + actionsRowHeight + gaps;
+    metrics.height = paddingY + headerHeight + summaryHeight + bodyHeight + previewHeight + actionsRowHeight + gaps;
     return metrics;
   }
 
@@ -444,6 +477,21 @@ namespace {
               .visible = false,
           })
       ));
+
+      // A row so the stretching card column keeps the image at its own size.
+      m_previewRow = static_cast<Flex*>(m_card->addChild(
+          ui::row({
+              .align = FlexAlign::Start,
+              .visible = false,
+          })
+      ));
+      m_preview = static_cast<Image*>(m_previewRow->addChild(
+          ui::image({
+              .fit = ImageFit::Cover,
+              .radius = Style::scaledRadius(Style::radiusMd, scale),
+          })
+      ));
+      m_preview->setAsyncReadyCallback([] { PanelManager::instance().requestRedraw(); });
 
       m_actionsRow = static_cast<Flex*>(m_card->addChild(
           ui::column({
@@ -572,6 +620,8 @@ namespace {
         m_body->measure(renderer);
       }
 
+      bindPreview(renderer, item, entry, metrics.cardTextWidth);
+
       while (!m_actionsRow->children().empty()) {
         m_actionsRow->removeChild(m_actionsRow->children().back().get());
       }
@@ -617,7 +667,31 @@ namespace {
       });
     }
 
-    void showFallbackIcon(Renderer& renderer) {
+    void bindPreview(
+        Renderer& renderer, const NotificationDisplayItem& item, const NotificationHistoryEntry& entry, float maxWidth
+    ) {
+      const NotificationPreview* const preview = shownHistoryPreview(entry.notification);
+      const auto [width, height] = item.kind != NotificationDisplayItemKind::GroupHeader && preview != nullptr
+          ? notificationPreviewSize(*preview, maxWidth, m_scale)
+          : std::pair{0.0F, 0.0F};
+      if (height <= 0.5F) {
+        if (m_previewRow->visible()) {
+          m_preview->clear(renderer);
+          m_previewRow->setVisible(false);
+        }
+        return;
+      }
+      m_preview->setSize(width, height);
+      m_previewRow->setSize(width, height);
+      if (m_preview->sourcePath() != preview->path) {
+        m_preview->setSourceFile(
+            renderer, preview->path, {.targetSize = static_cast<int>(std::ceil(std::max(width, height)))}
+        );
+      }
+      m_previewRow->setVisible(true);
+    }
+
+    void showFallbackIcon(Renderer& renderer, std::string_view glyph = "bell") {
       if (m_imageKind != ImageKind::None) {
         m_image->clear(renderer);
       }
@@ -626,7 +700,7 @@ namespace {
       m_image->setVisible(false);
 
       const float iconPx = kHistoryIconSize * m_scale;
-      m_fallback->setGlyph("bell");
+      m_fallback->setGlyph(glyph);
       m_fallback->setGlyphSize(kHistoryIconGlyphSize * m_scale);
       m_fallback->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       m_fallback->measure(renderer);
@@ -670,6 +744,11 @@ namespace {
         }
       }
 
+      if (const std::string_view glyph = historyIconGlyph(entry.notification); !glyph.empty()) {
+        showFallbackIcon(renderer, glyph);
+        return;
+      }
+
       // Fallback: if no snapshot pixels are available, load from the live icon path.
       // This avoids showing stale HyprCap screenshots when the file gets overwritten later.
       const std::string iconPath = resolveHistoryIconPath(entry.notification, iconResolver, targetSize);
@@ -702,6 +781,8 @@ namespace {
     Button* m_dismiss = nullptr;
     Label* m_summary = nullptr;
     Label* m_body = nullptr;
+    Flex* m_previewRow = nullptr;
+    Image* m_preview = nullptr;
     Flex* m_actionsRow = nullptr;
     Flex* m_badge = nullptr;
     Label* m_badgeLabel = nullptr;
@@ -762,7 +843,7 @@ public:
       return 1.0F;
     }
     const bool expanded = m_owner.m_expandedIds.contains(entry->notification.id);
-    const bool showHistoryActions = m_owner.m_notifications->hasPendingDBusClose(entry->notification.id);
+    const bool showHistoryActions = m_owner.m_notifications->canInvokeFromHistory(entry->notification.id);
     return measureNotificationCard(renderer, item, *entry, m_scale, width, expanded, showHistoryActions).height;
   }
 
@@ -798,7 +879,7 @@ public:
         m_owner.removeNotificationEntry(id, active);
       };
     }
-    const bool showHistoryActions = m_owner.m_notifications->hasPendingDBusClose(entry->notification.id);
+    const bool showHistoryActions = m_owner.m_notifications->canInvokeFromHistory(entry->notification.id);
     row->bind(
         renderer, displayItem, *entry, width, m_owner.m_expandedIds.contains(entry->notification.id),
         showHistoryActions, m_owner.m_iconResolver, m_owner.m_lastIconTint, std::move(onToggle), std::move(onRemove),
@@ -1262,7 +1343,7 @@ void NotificationsTab::toggleGroupExpanded(const std::string& key) {
 }
 
 void NotificationsTab::invokeNotificationAction(uint32_t id, const std::string& actionKey) {
-  if (m_notifications == nullptr || actionKey.empty() || !m_notifications->hasPendingDBusClose(id)) {
+  if (m_notifications == nullptr || actionKey.empty() || !m_notifications->canInvokeFromHistory(id)) {
     return;
   }
   const std::string activationToken =

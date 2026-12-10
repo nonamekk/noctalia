@@ -304,6 +304,25 @@ namespace settings::registry {
         "screenshot notification buttons style text icon auto tooltip"
     ));
     entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-output",
+        tr("settings.schema.shell.screenshot-notification-history.label"),
+        tr("settings.schema.shell.screenshot-notification-history.description"),
+        {"shell", "screenshot", "notification_history"}, ToggleSetting{cfg.shell.screenshot.notificationHistory},
+        "screenshot notification history control center keep"
+    ));
+    {
+      auto e = makeEntry(
+          SettingsSection::Screenshot, "screenshot-output",
+          tr("settings.schema.shell.screenshot-notification-history-preview.label"),
+          tr("settings.schema.shell.screenshot-notification-history-preview.description"),
+          {"shell", "screenshot", "notification_history_preview"},
+          enumSelect(kScreenshotNotificationHistoryPreviews, cfg.shell.screenshot.notificationHistoryPreview),
+          "screenshot notification history preview thumbnail image icon"
+      );
+      e.visibleWhen = [](const Config& c) { return c.shell.screenshot.notificationHistory; };
+      entries.push_back(std::move(e));
+    }
+    entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-output", tr("settings.schema.shell.screenshot-save-to-file.label"),
         tr("settings.schema.shell.screenshot-save-to-file.description"), {"shell", "screenshot", "save_to_file"},
         ToggleSetting{cfg.shell.screenshot.saveToFile}, "screenshot capture save file"

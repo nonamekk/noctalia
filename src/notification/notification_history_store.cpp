@@ -427,6 +427,19 @@ namespace {
     j["urgency"] = std::string(urgencyStr(n.urgency));
     j["actions"] = n.actions;
     j["action_style"] = std::string(actionStyleStr(n.actionStyle));
+    if (n.historyPreview.has_value()) {
+      j["history_preview"] = {
+          {"path", n.historyPreview->path},
+          {"width", n.historyPreview->width},
+          {"height", n.historyPreview->height},
+      };
+    }
+    if (n.historyIcon.has_value()) {
+      j["history_icon"] = *n.historyIcon;
+    }
+    if (n.actionRestore.has_value()) {
+      j["action_restore"] = {{"kind", n.actionRestore->kind}, {"target", n.actionRestore->target}};
+    }
     j["icon_is_app_icon"] = n.iconIsAppIcon;
     if (n.icon.has_value()) {
       j["icon"] = *n.icon;
@@ -474,6 +487,28 @@ namespace {
     }
     if (n.origin == NotificationOrigin::Internal) {
       n.actionStyle = actionStyleFrom(j.value("action_style", std::string(kActionStyleText)));
+      if (const auto it = j.find("history_preview"); it != j.end() && it->is_object()) {
+        NotificationPreview preview{
+            .path = it->value("path", std::string()),
+            .width = it->value("width", 0),
+            .height = it->value("height", 0),
+        };
+        if (!preview.path.empty() && preview.width > 0 && preview.height > 0) {
+          n.historyPreview = std::move(preview);
+        }
+      }
+      if (const auto it = j.find("history_icon"); it != j.end() && it->is_string()) {
+        n.historyIcon = it->get<std::string>();
+      }
+      if (const auto it = j.find("action_restore"); it != j.end() && it->is_object()) {
+        NotificationActionRestore restore{
+            .kind = it->value("kind", std::string()),
+            .target = it->value("target", std::string()),
+        };
+        if (!restore.kind.empty()) {
+          n.actionRestore = std::move(restore);
+        }
+      }
     }
     if (j.contains("icon") && !j["icon"].is_null()) {
       n.icon = j["icon"].get<std::string>();

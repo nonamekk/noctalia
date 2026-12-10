@@ -51,6 +51,11 @@ inline int32_t normalizeNotifyExpireTimeout(int32_t expireTimeout) noexcept {
 using InternalNotificationActionHandler =
     std::function<void(const std::string& actionKey, const std::string& activationToken)>;
 
+// Rebuilds the action handler of an internal history entry whose live handler is gone (the toast closed, or
+// Noctalia restarted), from the entry's id and its persisted NotificationActionRestore.
+using InternalNotificationActionRestorer =
+    std::function<InternalNotificationActionHandler(uint32_t id, const NotificationActionRestore& restore)>;
+
 struct NotificationRequest {
   uint32_t replacesId = 0;
   std::string appName;
@@ -74,6 +79,10 @@ struct NotificationRequest {
   // Internal origin only (ignored for external).
   NotificationActionStyle actionStyle = NotificationActionStyle::Text;
   std::optional<NotificationPreview> preview = std::nullopt;
+  std::optional<NotificationPreview> historyPreview = std::nullopt;
+  std::optional<std::string> historyIcon = std::nullopt;
+  // Lets the restorer registered for its kind rebuild actionHandler from history, also after a restart.
+  std::optional<NotificationActionRestore> actionRestore = std::nullopt;
   std::optional<std::string> category = std::nullopt;
   std::optional<std::string> desktopEntry = std::nullopt;
   std::optional<uint32_t> forcedId = std::nullopt;
@@ -121,6 +130,11 @@ public:
   void setCloseCallback(CloseCallback callback);
   void setReplyCallback(ReplyCallback callback);
   bool hasPendingDBusClose(uint32_t id) const noexcept;
+  // History actions are invokable while the D-Bus close is pending, and always for an internal entry whose
+  // action restore kind has a registered restorer.
+  bool canInvokeFromHistory(uint32_t id) const;
+  // An empty restorer unregisters the kind.
+  void setInternalActionRestorer(const std::string& kind, InternalNotificationActionRestorer restorer);
   [[nodiscard]] bool invokeAction(uint32_t id, const std::string& actionKey, bool closeAfterInvoke = true);
   [[nodiscard]] bool invokeAction(
       uint32_t id, const std::string& actionKey, const std::string& activationToken, bool closeAfterInvoke = true
@@ -194,6 +208,7 @@ private:
   void emitPendingDBusClose(uint32_t id, CloseReason reason);
   // Live notification, or an expired one still awaiting its deferred NotificationClosed; nullptr otherwise.
   const Notification* findInvokable(uint32_t id) const;
+  bool isRestorable(const Notification& notification) const;
   void dismissAfterInvoke(uint32_t id);
   bool computeHasUnreadNotificationHistory() const noexcept;
   void notifyUnreadStateChangedIfNeeded(bool previousUnreadState);
@@ -237,6 +252,7 @@ private:
   std::vector<std::pair<int, EventCallback>> m_eventCallbacks;
   ActionInvokeCallback m_actionInvokeCallback;
   std::unordered_map<uint32_t, InternalNotificationActionHandler> m_internalActionHandlers;
+  std::unordered_map<std::string, InternalNotificationActionRestorer> m_internalActionRestorers;
   CloseCallback m_closeCallback;
   StateCallback m_stateCallback;
   ReplyCallback m_replyCallback;

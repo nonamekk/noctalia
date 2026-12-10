@@ -1715,6 +1715,12 @@
           "icon": "Icons",
           "text": "Text"
         },
+        "notification-history-preview": {
+          "follow": "Same as Notification",
+          "icon": "Icon",
+          "large": "Large",
+          "none": "None"
+        },
         "notification-preview": {
           "icon": "Icon",
           "large": "Large",
@@ -3763,6 +3769,14 @@
         "screenshot-notification-button-style": {
           "description": "Draw the saved notification buttons as text, as icons with tooltips, or as text only when they all fit in one row",
           "label": "Notification Button Style"
+        },
+        "screenshot-notification-history": {
+          "description": "Keep the saved notification in the Control Center history, with working buttons also after a restart",
+          "label": "Keep in Notification History"
+        },
+        "screenshot-notification-history-preview": {
+          "description": "Show the capture in the history entry like the notification, as a large image, as a thumbnail in place of the icon, or not at all",
+          "label": "History Preview"
         },
         "screenshot-notification-preview": {
           "description": "Show the capture in the saved notification as a large image under the text, as a thumbnail in place of the icon, or not at all",

@@ -247,6 +247,11 @@ namespace noctalia::config::schema {
               &ShellConfig::ScreenshotConfig::notificationButtonStyle, "notification_button_style",
               kScreenshotNotificationButtonStyles
           ),
+          field(&ShellConfig::ScreenshotConfig::notificationHistory, "notification_history"),
+          enumField(
+              &ShellConfig::ScreenshotConfig::notificationHistoryPreview, "notification_history_preview",
+              kScreenshotNotificationHistoryPreviews
+          ),
           field(&ShellConfig::ScreenshotConfig::freezeScreen, "freeze_screen"),
           field(&ShellConfig::ScreenshotConfig::confirmRegion, "confirm_region"),
           field(&ShellConfig::ScreenshotConfig::rememberLastRegion, "remember_last_region"),

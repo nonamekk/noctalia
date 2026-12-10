@@ -18,6 +18,7 @@
 #include "render/scene/input_area.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/notification/notification_action_buttons.h"
+#include "shell/notification/notification_preview_size.h"
 #include "shell/surface/edge_inset.h"
 #include "shell/tooltip/tooltip_manager.h"
 #include "shell/wayland/layer_surface.h"
@@ -59,7 +60,6 @@ namespace {
   constexpr float kNotificationIconGlyphSize = 24.0F;
   constexpr float kNotificationIconGlyphSizeCompact = 20.0F;
   constexpr float kNotificationIconReferenceSize = 36.0F;
-  constexpr float kPreviewMaxHeight = 140.0F;
   constexpr float kTopProgressInset = Style::spaceMd;
   constexpr auto kExitFallbackGrace = std::chrono::milliseconds(50);
 
@@ -335,25 +335,9 @@ namespace {
 
   bool shouldShowCloseButton() { return Style::closeButtonsEnabled(); }
 
-  // Preview size inside the text column: full width at the image's aspect, capped in height.
-  std::pair<float, float> previewSize(const NotificationPreview& preview, float maxWidth, float scale) {
-    if (preview.width <= 0 || preview.height <= 0 || maxWidth <= 0.0F) {
-      return {0.0F, 0.0F};
-    }
-    const float aspect = static_cast<float>(preview.width) / static_cast<float>(preview.height);
-    float height = maxWidth / aspect;
-    float width = maxWidth;
-    const float maxHeight = kPreviewMaxHeight * scale;
-    if (height > maxHeight) {
-      height = maxHeight;
-      width = height * aspect;
-    }
-    return {std::round(width), std::round(height)};
-  }
-
   std::unique_ptr<Flex>
   makePreviewRow(Renderer& renderer, const NotificationPreview& preview, float maxWidth, float scale, bool load) {
-    const auto [width, height] = previewSize(preview, maxWidth, scale);
+    const auto [width, height] = notificationPreviewSize(preview, maxWidth, scale);
     auto row = ui::row({
         .align = FlexAlign::Start,
         .paddingV = Style::spaceXs * scale,

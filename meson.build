@@ -1328,6 +1328,7 @@ if build_tests
     'notification_history_dismiss',
     'notification_history_encryption',
     'notification_history_image_bounds',
+    'notification_history_restore',
     'notification_history_utf8',
     'notification_inline_reply',
     'notification_icon_source',

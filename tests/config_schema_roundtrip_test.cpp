@@ -579,6 +579,8 @@ location = "https://example.invalid/bad"
         ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Copy, ScreenshotNotificationAction::Annotate
     };
     c.shell.screenshot.notificationButtonStyle = ScreenshotNotificationButtonStyle::Text;
+    c.shell.screenshot.notificationHistory = true;
+    c.shell.screenshot.notificationHistoryPreview = ScreenshotNotificationHistoryPreview::Large;
     c.shell.session.actions = {
         SessionPanelActionConfig{
             "lock",
@@ -806,7 +808,33 @@ location = "https://example.invalid/bad"
           }
       );
       TEST_CHECK(shot.notificationButtonStyle == ScreenshotNotificationButtonStyle::Auto);
+      TEST_CHECK(!shot.notificationHistory);
+      TEST_CHECK(shot.notificationHistoryPreview == ScreenshotNotificationHistoryPreview::Follow);
       TEST_CHECK(d.entries.empty());
+    }
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot("notification_history = true", d);
+      TEST_CHECK(shot.notificationHistory && d.entries.empty());
+    }
+    for (const auto& [text, expected] : {
+             std::pair{R"(notification_history_preview = "follow")", ScreenshotNotificationHistoryPreview::Follow},
+             std::pair{R"(notification_history_preview = "large")", ScreenshotNotificationHistoryPreview::Large},
+             std::pair{R"(notification_history_preview = "icon")", ScreenshotNotificationHistoryPreview::Icon},
+             std::pair{R"(notification_history_preview = "none")", ScreenshotNotificationHistoryPreview::None},
+         }) {
+      Diagnostics d;
+      const auto shot = parseScreenshot(text, d);
+      TEST_CHECK(shot.notificationHistoryPreview == expected && d.entries.empty());
+    }
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot(R"(notification_history_preview = "same")", d);
+      TEST_CHECK(shot.notificationHistoryPreview == ScreenshotNotificationHistoryPreview::Follow);
+      TEST_CHECK(std::ranges::any_of(d.entries, [](const Diagnostics::Entry& entry) {
+        return entry.severity == Diagnostics::Severity::Warning
+            && entry.path == "shell.screenshot.notification_history_preview";
+      }));
     }
     for (const auto& [text, expected] : {
              std::pair{R"(notification_button_style = "text")", ScreenshotNotificationButtonStyle::Text},

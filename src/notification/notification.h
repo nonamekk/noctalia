@@ -64,6 +64,15 @@ struct NotificationPreview {
   bool operator==(const NotificationPreview&) const = default;
 };
 
+// What a restorer registered under `kind` needs to rebuild an internal notification's action handler from history,
+// such as the saved file of a screenshot notification. Persisted with the history entry.
+struct NotificationActionRestore {
+  std::string kind;
+  std::string target;
+
+  bool operator==(const NotificationActionRestore&) const = default;
+};
+
 struct Notification {
   uint32_t id;
   NotificationOrigin origin;
@@ -85,6 +94,10 @@ struct Notification {
   // Internal origin only; external notifications always draw text buttons.
   NotificationActionStyle actionStyle = NotificationActionStyle::Text;
   std::optional<NotificationPreview> preview;
+  // Internal origin only: the history card's large image, and its icon in place of `icon`.
+  std::optional<NotificationPreview> historyPreview;
+  std::optional<std::string> historyIcon;
+  std::optional<NotificationActionRestore> actionRestore;
   std::optional<std::string> category;
   std::optional<std::string> desktopEntry;
   TimePoint receivedTime;              // add/replace time used for duplicate burst suppression

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -219,8 +220,14 @@ private:
   void copySavedScreenshot(
       const std::filesystem::path& path, std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
   );
-  void deleteSavedScreenshot(
+  // Trashes the file; false (after reporting the error) when that failed.
+  bool deleteSavedScreenshot(
       const std::filesystem::path& path, const std::shared_ptr<const std::vector<std::uint8_t>>& clipboardPng
+  );
+  // Handler for the saved notification's actions. restored: rebuilt from history, so the clipboard bytes are unknown.
+  std::function<void(const std::string& actionKey, const std::string& activationToken)> savedScreenshotActionHandler(
+      std::filesystem::path path, std::shared_ptr<std::uint32_t> notificationId,
+      std::shared_ptr<std::shared_ptr<const std::vector<std::uint8_t>>> clipboardBytes, bool restored
   );
   void notifyError(const std::string& message);
   void rememberRegion(const LogicalRect& region);
