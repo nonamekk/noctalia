@@ -1160,6 +1160,19 @@ constexpr EnumOption<ScreenshotNotificationAction> kScreenshotNotificationAction
     {ScreenshotNotificationAction::Copy, "copy", "notifications.actions.copy"},
 };
 
+// Saved-screenshot notification buttons: text, icons with tooltips, or text only when all of them fit in one row.
+enum class ScreenshotNotificationButtonStyle : std::uint8_t {
+  Text = 0,
+  Icon = 1,
+  Auto = 2,
+};
+
+constexpr EnumOption<ScreenshotNotificationButtonStyle> kScreenshotNotificationButtonStyles[] = {
+    {ScreenshotNotificationButtonStyle::Auto, "auto", "settings.options.screenshot.notification-button-style.auto"},
+    {ScreenshotNotificationButtonStyle::Text, "text", "settings.options.screenshot.notification-button-style.text"},
+    {ScreenshotNotificationButtonStyle::Icon, "icon", "settings.options.screenshot.notification-button-style.icon"},
+};
+
 // Glyph of each button; the notification also uses it as the action key.
 constexpr std::string_view screenshotNotificationActionGlyph(ScreenshotNotificationAction action) {
   switch (action) {
@@ -1335,6 +1348,7 @@ struct ShellConfig {
         ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Reveal,
         ScreenshotNotificationAction::Annotate, ScreenshotNotificationAction::Delete
     };
+    ScreenshotNotificationButtonStyle notificationButtonStyle = ScreenshotNotificationButtonStyle::Auto;
     bool freezeScreen = true;
     bool confirmRegion = false;
     bool rememberLastRegion = false;

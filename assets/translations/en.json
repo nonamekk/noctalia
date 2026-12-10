@@ -1710,6 +1710,11 @@
           "png": "PNG",
           "webp": "WebP"
         },
+        "notification-button-style": {
+          "auto": "Auto",
+          "icon": "Icons",
+          "text": "Text"
+        },
         "notification-preview": {
           "icon": "Icon",
           "large": "Large",
@@ -3754,6 +3759,10 @@
         "screenshot-notification-actions": {
           "description": "Buttons of the saved notification, in this order; clicking the notification still opens the file",
           "label": "Notification Buttons"
+        },
+        "screenshot-notification-button-style": {
+          "description": "Draw the saved notification buttons as text, as icons with tooltips, or as text only when they all fit in one row",
+          "label": "Notification Button Style"
         },
         "screenshot-notification-preview": {
           "description": "Show the capture in the saved notification as a large image under the text, as a thumbnail in place of the icon, or not at all",

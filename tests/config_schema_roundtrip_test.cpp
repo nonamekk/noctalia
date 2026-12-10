@@ -578,6 +578,7 @@ location = "https://example.invalid/bad"
     c.shell.screenshot.notificationActions = {
         ScreenshotNotificationAction::Open, ScreenshotNotificationAction::Copy, ScreenshotNotificationAction::Annotate
     };
+    c.shell.screenshot.notificationButtonStyle = ScreenshotNotificationButtonStyle::Text;
     c.shell.session.actions = {
         SessionPanelActionConfig{
             "lock",
@@ -804,7 +805,26 @@ location = "https://example.invalid/bad"
               ScreenshotNotificationAction::Annotate, ScreenshotNotificationAction::Delete
           }
       );
+      TEST_CHECK(shot.notificationButtonStyle == ScreenshotNotificationButtonStyle::Auto);
       TEST_CHECK(d.entries.empty());
+    }
+    for (const auto& [text, expected] : {
+             std::pair{R"(notification_button_style = "text")", ScreenshotNotificationButtonStyle::Text},
+             std::pair{R"(notification_button_style = "icon")", ScreenshotNotificationButtonStyle::Icon},
+             std::pair{R"(notification_button_style = "auto")", ScreenshotNotificationButtonStyle::Auto},
+         }) {
+      Diagnostics d;
+      const auto shot = parseScreenshot(text, d);
+      TEST_CHECK(shot.notificationButtonStyle == expected && d.entries.empty());
+    }
+    {
+      Diagnostics d;
+      const auto shot = parseScreenshot(R"(notification_button_style = "labels")", d);
+      TEST_CHECK(shot.notificationButtonStyle == ScreenshotNotificationButtonStyle::Auto);
+      TEST_CHECK(std::ranges::any_of(d.entries, [](const Diagnostics::Entry& entry) {
+        return entry.severity == Diagnostics::Severity::Warning
+            && entry.path == "shell.screenshot.notification_button_style";
+      }));
     }
     for (const auto& [text, expected] : {
              std::pair{R"(notification_preview = "large")", ScreenshotNotificationPreview::Large},

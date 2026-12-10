@@ -296,6 +296,14 @@ namespace settings::registry {
       ));
     }
     entries.push_back(makeEntry(
+        SettingsSection::Screenshot, "screenshot-output",
+        tr("settings.schema.shell.screenshot-notification-button-style.label"),
+        tr("settings.schema.shell.screenshot-notification-button-style.description"),
+        {"shell", "screenshot", "notification_button_style"},
+        enumSelect(kScreenshotNotificationButtonStyles, cfg.shell.screenshot.notificationButtonStyle),
+        "screenshot notification buttons style text icon auto tooltip"
+    ));
+    entries.push_back(makeEntry(
         SettingsSection::Screenshot, "screenshot-output", tr("settings.schema.shell.screenshot-save-to-file.label"),
         tr("settings.schema.shell.screenshot-save-to-file.description"), {"shell", "screenshot", "save_to_file"},
         ToggleSetting{cfg.shell.screenshot.saveToFile}, "screenshot capture save file"

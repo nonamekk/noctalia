@@ -14,6 +14,7 @@
 #include "render/core/texture_manager.h"
 #include "shell/app_icon_colorization_settings.h"
 #include "shell/control_center/control_center_panel.h"
+#include "shell/notification/notification_action_buttons.h"
 #include "shell/panel/panel_button_style.h"
 #include "shell/panel/panel_manager.h"
 #include "time/time_format.h"
@@ -63,23 +64,17 @@ namespace {
   }
   constexpr float kNotificationActionButtonSize = Style::controlHeightSm;
 
-  std::string historyActionLabel(std::string_view actionKey, std::string_view actionLabel) {
-    if (!StringUtils::isBlank(actionLabel)) {
-      return std::string(actionLabel);
-    }
-    if (actionKey == "default") {
-      return i18n::tr("notifications.actions.open");
-    }
-    if (actionKey == "inline-reply") {
-      return i18n::tr("notifications.inline-reply.button");
-    }
-    return i18n::tr("notifications.actions.fallback");
+  bool historyActionsUseIcons(
+      Renderer& renderer, NotificationActionStyle style, const std::vector<NotificationActionItem>& items,
+      float cardTextWidth, float scale
+  ) {
+    return notificationActionsUseIcons(renderer, style, items, scale, cardTextWidth, Style::spaceXs * scale);
   }
 
   float measureHistoryActionsRowHeight(
-      Renderer& renderer, const std::vector<std::string>& actions, float cardTextWidth, float scale
+      Renderer& renderer, const Notification& notification, float cardTextWidth, float scale
   ) {
-    if (actions.empty()) {
+    if (notification.actions.empty()) {
       return 0.0F;
     }
     auto container = ui::column({
@@ -87,20 +82,12 @@ namespace {
         .gap = Style::spaceXs * scale,
     });
 
+    const auto items = notificationHistoryActionItems(notification);
+    const bool icons = historyActionsUseIcons(renderer, notification.actionStyle, items, cardTextWidth, scale);
     std::vector<std::unique_ptr<Button>> buttons;
-    const std::size_t limit = std::min(actions.size(), kMaxNotificationActions * 2);
-    for (std::size_t i = 0; i + 1 < limit; i += 2) {
-      const std::string& actionKey = actions[i];
-      if (actionKey.empty()) {
-        continue;
-      }
-      buttons.push_back(
-          ui::button({
-              .text = historyActionLabel(actionKey, actions[i + 1]),
-              .fontSize = Style::fontSizeCaption * scale,
-              .variant = ButtonVariant::Default,
-          })
-      );
+    buttons.reserve(items.size());
+    for (const auto& item : items) {
+      buttons.push_back(makeNotificationActionButton(item.glyph, item.label, icons, scale));
     }
 
     auto rows = wrapButtonsIntoRows(renderer, buttons, cardTextWidth, Style::spaceXs * scale);
@@ -323,7 +310,7 @@ namespace {
           );
 
     const float actionsRowHeight = showHistoryActions
-        ? measureHistoryActionsRowHeight(renderer, entry.notification.actions, metrics.cardTextWidth, scale)
+        ? measureHistoryActionsRowHeight(renderer, entry.notification, metrics.cardTextWidth, scale)
         : 0.0F;
 
     int visibleSegments = 2;
@@ -592,21 +579,14 @@ namespace {
       if (item.kind != NotificationDisplayItemKind::GroupHeader
           && showHistoryActions
           && !entry.notification.actions.empty()) {
+        const NotificationActionStyle style = entry.notification.actionStyle;
+        const auto actionItems = notificationHistoryActionItems(entry.notification);
+        const bool icons = historyActionsUseIcons(renderer, style, actionItems, metrics.cardTextWidth, m_scale);
         std::vector<std::unique_ptr<Button>> buttons;
-        const std::size_t limit = std::min(entry.notification.actions.size(), kMaxNotificationActions * 2);
-        for (std::size_t i = 0; i + 1 < limit; i += 2) {
-          const std::string& actionKey = entry.notification.actions[i];
-          if (actionKey.empty()) {
-            continue;
-          }
-          auto button = ui::button({
-              .text = historyActionLabel(actionKey, entry.notification.actions[i + 1]),
-              .fontSize = Style::fontSizeCaption * m_scale,
-              .variant = ButtonVariant::Default,
-          });
-          button->setOnClick([onAction, id = entry.notification.id, key = std::string(actionKey)] {
-            onAction(id, key);
-          });
+        buttons.reserve(actionItems.size());
+        for (const auto& action : actionItems) {
+          auto button = makeNotificationActionButton(action.glyph, action.label, icons, m_scale);
+          button->setOnClick([onAction, id = entry.notification.id, key = action.key] { onAction(id, key); });
           buttons.push_back(std::move(button));
         }
 

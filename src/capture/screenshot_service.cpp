@@ -2555,6 +2555,18 @@ void ScreenshotService::notifySaved(
     actions.push_back(i18n::tr(option->labelKey));
   }
 
+  NotificationActionStyle actionStyle = NotificationActionStyle::Auto;
+  switch (screenshotConfig.notificationButtonStyle) {
+  case ScreenshotNotificationButtonStyle::Text:
+    actionStyle = NotificationActionStyle::Text;
+    break;
+  case ScreenshotNotificationButtonStyle::Icon:
+    actionStyle = NotificationActionStyle::Icon;
+    break;
+  case ScreenshotNotificationButtonStyle::Auto:
+    break;
+  }
+
   // Copy stores the bytes it put on the clipboard here, so a later Delete can forget them too.
   auto clipboardBytes = std::make_shared<std::shared_ptr<const std::vector<std::uint8_t>>>(std::move(clipboardPng));
   m_notifications.addOrReplace(
@@ -2579,7 +2591,7 @@ void ScreenshotService::notifySaved(
                 }
               },
           .icon = std::move(icon),
-          .actionIcons = true,
+          .actionStyle = actionStyle,
           .preview = std::move(preview),
       }
   );

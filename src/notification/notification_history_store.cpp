@@ -27,6 +27,9 @@ namespace {
   constexpr Logger kLog("notification-history");
 
   constexpr std::string_view kOriginExternal = "external";
+  constexpr std::string_view kActionStyleText = "text";
+  constexpr std::string_view kActionStyleIcon = "icon";
+  constexpr std::string_view kActionStyleAuto = "auto";
   constexpr std::string_view kOriginInternal = "internal";
 
   constexpr std::string_view kUrgencyLow = "low";
@@ -79,6 +82,29 @@ namespace {
 
   NotificationOrigin originFrom(std::string_view s) noexcept {
     return s == kOriginInternal ? NotificationOrigin::Internal : NotificationOrigin::External;
+  }
+
+  std::string_view actionStyleStr(NotificationActionStyle style) noexcept {
+    switch (style) {
+    case NotificationActionStyle::Icon:
+      return kActionStyleIcon;
+    case NotificationActionStyle::Auto:
+      return kActionStyleAuto;
+    case NotificationActionStyle::Text:
+      break;
+    }
+    return kActionStyleText;
+  }
+
+  // Entries saved before the field existed, and unknown values, read as text.
+  NotificationActionStyle actionStyleFrom(std::string_view s) noexcept {
+    if (s == kActionStyleIcon) {
+      return NotificationActionStyle::Icon;
+    }
+    if (s == kActionStyleAuto) {
+      return NotificationActionStyle::Auto;
+    }
+    return NotificationActionStyle::Text;
   }
 
   std::optional<CloseReason> closeReasonFrom(std::string_view s) noexcept {
@@ -400,6 +426,7 @@ namespace {
     j["timeout"] = n.timeout;
     j["urgency"] = std::string(urgencyStr(n.urgency));
     j["actions"] = n.actions;
+    j["action_style"] = std::string(actionStyleStr(n.actionStyle));
     j["icon_is_app_icon"] = n.iconIsAppIcon;
     if (n.icon.has_value()) {
       j["icon"] = *n.icon;
@@ -444,6 +471,9 @@ namespace {
           n.actions.push_back(a.get<std::string>());
         }
       }
+    }
+    if (n.origin == NotificationOrigin::Internal) {
+      n.actionStyle = actionStyleFrom(j.value("action_style", std::string(kActionStyleText)));
     }
     if (j.contains("icon") && !j["icon"].is_null()) {
       n.icon = j["icon"].get<std::string>();
